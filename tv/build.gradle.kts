@@ -88,6 +88,14 @@ android {
         // apart by name (ReChordTV-v1.8.apk, ReChordTV-v1.8_x86_64.apk), so
         // the updater installs the TV app here, never the phone app. See
         // AppUpdateChecker.apkAssetUrl.
+        // The user's own TIDAL developer app. Read from -PTIDAL_CLIENT_ID, local.properties or the
+        // TIDAL_CLIENT_ID environment variable; never committed. Empty hides the TIDAL source. See docs/tidal.md.
+        val tidalClientId = (
+            providers.gradleProperty("TIDAL_CLIENT_ID").orNull?.takeIf { it.isNotBlank() }
+                ?: localProps.getProperty("TIDAL_CLIENT_ID")?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("TIDAL_CLIENT_ID").orNull
+            ).orEmpty().trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        buildConfigField("String", "TIDAL_CLIENT_ID", "\"$tidalClientId\"")
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"ReChordTV-\"")
         // Set by the Preview CI to the run number so a tester can tell builds
         // apart; empty for every other build. Not part of versionName.
@@ -442,6 +450,13 @@ dependencies {
     // turn into a real stream — see [com.music.bitchord.playback.cast.CastPlayback].
     implementation("com.google.android.gms:play-services-cast-framework:22.2.0")
     implementation("androidx.mediarouter:mediarouter:1.8.1")
+
+    // ---- TIDAL: official SDK only (Apache-2.0). Auth (PKCE / Device Login, encrypted token
+    // storage), EventProducer (playback reporting the Player needs) and the unmodified TIDAL
+    // Player, which is the only thing allowed to play TIDAL audio. TrueTime comes from JitPack.
+    implementation("com.tidal.sdk:auth:0.12.0")
+    implementation("com.tidal.sdk:eventproducer:0.4.0")
+    implementation("com.tidal.sdk:player:0.0.80")
 
     testImplementation("junit:junit:4.13.2")
     // A real HTTP server for the addon tests. The addon protocol is entirely

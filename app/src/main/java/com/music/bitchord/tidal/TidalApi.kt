@@ -1,0 +1,110 @@
+package com.music.bitchord.tidal
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * The official TIDAL API (openapi.tidal.com/v2, JSON:API) for catalogue and user data.
+ * Every call carries the signed-in user's token from the official Auth SDK. Metadata only:
+ * nothing here fetches or resolves audio.
+ */
+class TidalApi(
+    private val token: suspend () -> String?,
+    private val baseUrl: String = BASE_URL,
+    private val countryCode: () -> String = { Locale.getDefault().country.ifBlank { "US" } },
+) {
+    suspend fun searchTracks(query: String, cursor: String? = null): TidalPage<TidalTrack> =
+        enrich(TidalJson.tracks(get(TidalPaths.searchTracks(query, countryCode(), cursor))))
+
+    suspend fun searchAlbums(query: String, cursor: String? = null): TidalPage<TidalAlbum> =
+        TidalJson.albums(get(TidalPaths.searchAlbums(query, countryCode(), cursor)))
+
+    suspend fun favoriteTracks(cursor: String? = null): TidalPage<TidalTrack> =
+        enrich(TidalJson.tracks(get(TidalPaths.favoriteTracks(countryCode(), cursor))))
+
+    suspend fun favoriteAlbums(cursor: String? = null): TidalPage<TidalAlbum> =
+        TidalJson.albums(get(TidalPaths.favoriteAlbums(countryCode(), cursor)))
+
+    suspend fun myPlaylists(cursor: String? = null): TidalPage<TidalPlaylist> =
+        TidalJson.playlists(get(TidalPaths.myPlaylists(countryCode(), cursor)))
+
+    suspend fun playlistTracks(id: String, cursor: String? = null): TidalPage<TidalTrack> =
+        enrich(TidalJson.tracks(get(TidalPaths.playlistItems(id, countryCode(), cursor))))
+
+    suspend fun albumTracks(id: String, cursor: String? = null): TidalPage<TidalTrack> =
+        enrich(TidalJson.tracks(get(TidalPaths.albumItems(id, countryCode(), cursor))))
+
+    /**
+     * List endpoints return tracks without their artists; one batched /tracks call fills
+     * them in. A failure here keeps the rows as they were rather than losing them.
+     */
+    private suspend fun enrich(page: TidalPage<TidalTrack>): TidalPage<TidalTrack> {
+        val missing = page.items.filter { it.artists.isEmpty() }.map { it.id }
+        if (missing.isEmpty()) return page
+        val full = runCatching {
+            missing.chunked(20).flatMap { TidalJson.tracks(get(TidalPaths.tracksById(it, countryCode()))).items }
+        }.getOrNull()?.associateBy { it.id } ?: return page
+        return page.copy(items = page.items.map { t -> full[t.id]?.let { f -> f.copy(artworkUrl = f.artworkUrl ?: t.artworkUrl) } ?: t })
+    }
+
+    private suspend fun get(path: String): String = withContext(Dispatchers.IO) {
+        val bearer = token() ?: throw TidalNotSignedIn()
+        val conn = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/vnd.api+json")
+            setRequestProperty("Authorization", "Bearer $bearer")
+        }
+        try {
+            val code = conn.responseCode
+            if (code == 401 || code == 403) throw TidalNotSignedIn("TIDAL refused the request ($code)")
+            if (code !in 200..299) throw IOException("TIDAL API error $code")
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    companion object {
+        const val BASE_URL = "https://openapi.tidal.com/v2"
+    }
+}
+
+class TidalNotSignedIn(message: String = "Not signed in to TIDAL") : IOException(message)
+
+/** Request paths, separated out so their shape is unit tested. */
+object TidalPaths {
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+    private fun page(cursor: String?) = if (cursor.isNullOrBlank()) "" else "&page%5Bcursor%5D=" + enc(cursor)
+
+    fun searchTracks(q: String, cc: String, cursor: String? = null) =
+        "/searchResults/${enc(q.trim())}/relationships/tracks?countryCode=$cc&include=tracks${page(cursor)}"
+
+    fun searchAlbums(q: String, cc: String, cursor: String? = null) =
+        "/searchResults/${enc(q.trim())}/relationships/albums?countryCode=$cc&include=albums${page(cursor)}"
+
+    fun favoriteTracks(cc: String, cursor: String? = null) =
+        "/userCollectionTracks/me/relationships/items?countryCode=$cc&include=items${page(cursor)}"
+
+    fun favoriteAlbums(cc: String, cursor: String? = null) =
+        "/userCollectionAlbums/me/relationships/items?countryCode=$cc&include=items${page(cursor)}"
+
+    fun myPlaylists(cc: String, cursor: String? = null) =
+        "/userCollectionPlaylists/me/relationships/items?countryCode=$cc&include=items${page(cursor)}"
+
+    fun playlistItems(id: String, cc: String, cursor: String? = null) =
+        "/playlists/${enc(id)}/relationships/items?countryCode=$cc&include=items${page(cursor)}"
+
+    /** Full track resources with artists and album, for rows whose list endpoint only links them. */
+    fun tracksById(ids: List<String>, cc: String) =
+        "/tracks?countryCode=$cc&filter%5Bid%5D=" + ids.joinToString(",") { enc(it) } + "&include=artists,albums"
+
+    fun albumItems(id: String, cc: String, cursor: String? = null) =
+        "/albums/${enc(id)}/relationships/items?countryCode=$cc&include=items${page(cursor)}"
+
+}

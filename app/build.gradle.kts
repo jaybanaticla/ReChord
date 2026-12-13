@@ -76,6 +76,14 @@ android {
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
+        // The user's own TIDAL developer app. Read from -PTIDAL_CLIENT_ID, local.properties or the
+        // TIDAL_CLIENT_ID environment variable; never committed. Empty hides the TIDAL source. See docs/tidal.md.
+        val tidalClientId = (
+            providers.gradleProperty("TIDAL_CLIENT_ID").orNull?.takeIf { it.isNotBlank() }
+                ?: localProps.getProperty("TIDAL_CLIENT_ID")?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("TIDAL_CLIENT_ID").orNull
+            ).orEmpty().trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+        buildConfigField("String", "TIDAL_CLIENT_ID", "\"$tidalClientId\"")
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"ReChord-\"")
         // Set by the Preview CI to the run number so a tester can tell builds
         // apart; empty for every other build. Not part of versionName.
@@ -458,6 +466,13 @@ dependencies {
     }
     implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
+
+    // ---- TIDAL: official SDK only (Apache-2.0). Auth (PKCE / Device Login, encrypted token
+    // storage), EventProducer (playback reporting the Player needs) and the unmodified TIDAL
+    // Player, which is the only thing allowed to play TIDAL audio. TrueTime comes from JitPack.
+    implementation("com.tidal.sdk:auth:0.12.0")
+    implementation("com.tidal.sdk:eventproducer:0.4.0")
+    implementation("com.tidal.sdk:player:0.0.80")
 
     testImplementation("junit:junit:4.13.2")
     // A real HTTP server for the addon tests. The addon protocol is entirely
