@@ -4932,7 +4932,7 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                         // TIDAL's required attribution, kept small.
                                         if (song.videoId.startsWith("tidal:")) {
                                             androidx.compose.material3.Text(
-                                                text = "TIDAL",
+                                                text = listOfNotNull("TIDAL", song.sourceQuality).joinToString(" · "),
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = FontWeight.Bold,
                                                     letterSpacing = 2.sp,
