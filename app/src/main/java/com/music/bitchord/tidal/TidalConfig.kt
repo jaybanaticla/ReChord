@@ -17,7 +17,7 @@ object TidalConfig {
     const val REDIRECT_URI = "rechord-tidal://auth/callback"
 
     /** Scopes requested at sign-in. Must also be enabled for the app in the dashboard. */
-    val SCOPES: Set<String> = setOf("user.read", "collection.read", "playlists.read", "search.read", "playback")
+    val SCOPES: Set<String> = setOf("user.read", "collection.read", "playlists.read", "search.read", "playback", "recommendations.read")
 
     /** Storage key for the SDK's encrypted credential store. */
     const val CREDENTIALS_KEY = "rechord.tidal"

@@ -166,6 +166,7 @@ object TidalPlayback {
                 fail(t, "TIDAL's player couldn't start on this device.")
                 return@launch
             }
+            MusicProviders.lastTidalTrackId = tracks[index].id
             pauseRechord(context)
             connectSession(context)
             guarded {

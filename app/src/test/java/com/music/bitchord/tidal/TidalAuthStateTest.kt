@@ -28,7 +28,10 @@ class TidalAuthStateTest {
     }
 
     @Test fun requestsNoMoreThanReadAndPlaybackScopes() {
-        assertEquals(setOf("user.read", "collection.read", "playlists.read", "search.read", "playback"), TidalConfig.SCOPES)
+        assertEquals(
+            setOf("user.read", "collection.read", "playlists.read", "search.read", "playback", "recommendations.read"),
+            TidalConfig.SCOPES,
+        )
         assertTrue(TidalConfig.SCOPES.none { it.endsWith(".write") })
     }
 }

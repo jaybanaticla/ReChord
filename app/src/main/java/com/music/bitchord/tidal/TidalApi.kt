@@ -36,6 +36,30 @@ class TidalApi(
     suspend fun playlistTracks(id: String, cursor: String? = null): TidalPage<TidalTrack> =
         enrich(TidalJson.tracks(get(TidalPaths.playlistItems(id, countryCode(), cursor))))
 
+    /** Personal mixes (need the recommendations.read scope; a 401/403 just means "not granted"). */
+    suspend fun dailyMixes(): List<TidalPlaylist> = mixes(TidalPaths.dailyMixes())
+    suspend fun discoveryMixes(): List<TidalPlaylist> = mixes(TidalPaths.discoveryMixes())
+    suspend fun newReleaseMixes(): List<TidalPlaylist> = mixes(TidalPaths.newReleaseMixes())
+
+    /** Radio mixes seeded by one track. */
+    suspend fun trackRadio(trackId: String): List<TidalPlaylist> = mixes(TidalPaths.trackRadio(trackId))
+
+    private suspend fun mixes(path: String): List<TidalPlaylist> =
+        enrichPlaylists(TidalJson.playlists(get(path)).items)
+
+    /** Your playlists with their cover art filled in. */
+    suspend fun myPlaylistsWithArt(): List<TidalPlaylist> = enrichPlaylists(myPlaylists().items)
+
+    /** List endpoints link playlists without cover art; one batched call adds it. Failure keeps the rows. */
+    private suspend fun enrichPlaylists(rows: List<TidalPlaylist>): List<TidalPlaylist> {
+        val ids = rows.filter { it.artworkUrl == null }.map { it.id }
+        if (ids.isEmpty()) return rows
+        val art = runCatching {
+            ids.chunked(20).flatMap { TidalJson.playlists(get(TidalPaths.playlistsById(it, countryCode()))).items }
+        }.getOrNull()?.associateBy { it.id } ?: return rows
+        return rows.map { r -> art[r.id]?.let { a -> r.copy(artworkUrl = a.artworkUrl, trackCount = r.trackCount ?: a.trackCount, name = r.name.ifBlank { a.name }) } ?: r }
+    }
+
     suspend fun albumTracks(id: String, cursor: String? = null): TidalPage<TidalTrack> =
         enrich(TidalJson.tracks(get(TidalPaths.albumItems(id, countryCode(), cursor))))
 
@@ -103,6 +127,13 @@ object TidalPaths {
     /** Full track resources with artists and album, for rows whose list endpoint only links them. */
     fun tracksById(ids: List<String>, cc: String) =
         "/tracks?countryCode=$cc&filter%5Bid%5D=" + ids.joinToString(",") { enc(it) } + "&include=artists,albums"
+
+    fun dailyMixes() = "/userDailyMixes/me/relationships/items?include=items"
+    fun discoveryMixes() = "/userDiscoveryMixes/me/relationships/items?include=items"
+    fun newReleaseMixes() = "/userNewReleaseMixes/me/relationships/items?include=items"
+    fun trackRadio(id: String) = "/tracks/" + enc(id) + "/relationships/radio?include=items"
+    fun playlistsById(ids: List<String>, cc: String) =
+        "/playlists?countryCode=" + cc + "&filter%5Bid%5D=" + ids.joinToString(",") { enc(it) } + "&include=coverArt"
 
     fun albumItems(id: String, cc: String, cursor: String? = null) =
         "/albums/${enc(id)}/relationships/items?countryCode=$cc&include=items${page(cursor)}"

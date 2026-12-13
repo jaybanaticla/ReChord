@@ -649,7 +649,12 @@ private fun BitChordApp(
         }
     }
     val appMode by AppSettings.appMode.collectAsStateWithLifecycle()
-    val localOnly = appMode == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY
+    val providerContext = androidx.compose.ui.platform.LocalContext.current
+    remember { com.music.bitchord.tidal.MusicProviders.init(providerContext) }
+    val provider by com.music.bitchord.tidal.MusicProviders.current.collectAsStateWithLifecycle()
+    val appLocalOnly = appMode == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY
+    // Local Music as the provider is the app's local-only layout, so it reuses that path.
+    val localOnly = appLocalOnly || provider == com.music.bitchord.tidal.MusicProvider.LOCAL
     var selectedTab by rememberSaveable {
         mutableIntStateOf(if (AppSettings.appMode.value == com.music.bitchord.data.settings.AppMode.LOCAL_ONLY) TAB_LOCAL else TAB_HOME)
     }
@@ -1025,6 +1030,14 @@ private fun BitChordApp(
                 if (viewModel.searchSource.value == SearchSource.LIBRARY) viewModel.setSearchSource(prev)
                 preLocalOnlySearchSource = null
             }
+        }
+    }
+    LaunchedEffect(provider) {
+        val src = viewModel.searchSource.value
+        if (provider == com.music.bitchord.tidal.MusicProvider.TIDAL) {
+            if (src != SearchSource.TIDAL) viewModel.setSearchSource(SearchSource.TIDAL)
+        } else if (src == SearchSource.TIDAL) {
+            viewModel.setSearchSource(SearchSource.YOUTUBE)
         }
     }
     LaunchedEffect(localOnly, route) {
@@ -3661,7 +3674,9 @@ private fun BitChordApp(
                                 },
                             )
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
-                            TAB_HOME -> HomeScreen(
+                            TAB_HOME -> if (provider == com.music.bitchord.tidal.MusicProvider.TIDAL) {
+                                com.music.bitchord.tidal.TidalHomeScreen(listPadding)
+                            } else HomeScreen(
                                 state = visibleHomeState,
                                 listState = homeListState,
                                 currentSong = player.song,
@@ -3929,7 +3944,9 @@ private fun BitChordApp(
                                     }
                                 },
                             )
-                            else -> LibraryScreen(
+                            else -> if (provider == com.music.bitchord.tidal.MusicProvider.TIDAL) {
+                                com.music.bitchord.tidal.TidalLibraryScreen(listPadding)
+                            } else LibraryScreen(
                                 signedIn = signedIn,
                                 state = libraryState,
                                 listState = libraryListState,
@@ -4157,6 +4174,11 @@ private fun BitChordApp(
                         }
                     } else null,
                     actions = {
+                        if (!appLocalOnly && route == null && detail == null &&
+                            selectedTab in listOf(TAB_HOME, TAB_LOCAL, TAB_SEARCH)
+                        ) {
+                            com.music.bitchord.tidal.ProviderPill(onChanged = {})
+                        }
                         // This is intentionally scoped to Listen together: the
                         // round-trip time is meaningful while coordinating a
                         // party, but would be noise in the rest of the app.

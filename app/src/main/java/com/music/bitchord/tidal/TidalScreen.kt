@@ -131,10 +131,11 @@ private fun LimitsNote() {
 }
 
 @Composable
-private fun SignedInContent(tv: Boolean) {
+internal fun SignedInContent(tv: Boolean, showSearch: Boolean = true) {
+    val tabs = TidalTab.entries.filter { showSearch || it != TidalTab.SEARCH }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(TidalTab.SEARCH) }
+    var tab by remember { mutableStateOf(tabs.first()) }
     var query by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<TidalOpen?>(null) }
     var tracks by remember { mutableStateOf<List<TidalTrack>>(emptyList()) }
@@ -167,8 +168,8 @@ private fun SignedInContent(tv: Boolean) {
 
     Column(Modifier.fillMaxSize()) {
         if (open == null) {
-            TabRow(selectedTabIndex = tab.ordinal) {
-                TidalTab.entries.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
+            TabRow(selectedTabIndex = tabs.indexOf(tab)) {
+                tabs.forEach { t -> Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) }) }
             }
             if (tab == TidalTab.SEARCH) {
                 OutlinedTextField(
@@ -217,10 +218,10 @@ private fun SignedInContent(tv: Boolean) {
     }
 }
 
-private fun mmss(s: Int) = "%d:%02d".format(s / 60, s % 60)
+internal fun mmss(s: Int) = "%d:%02d".format(s / 60, s % 60)
 
 @Composable
-private fun Row2(art: String?, title: String, subtitle: String?, onClick: () -> Unit) {
+internal fun Row2(art: String?, title: String, subtitle: String?, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp),
@@ -237,7 +238,7 @@ private fun Row2(art: String?, title: String, subtitle: String?, onClick: () -> 
 }
 
 @Composable
-private fun NowPlayingBar() {
+internal fun NowPlayingBar() {
     val np by TidalPlayback.state.collectAsState()
     val t = np.current ?: return
     Surface(tonalElevation = 3.dp, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -258,7 +259,7 @@ private fun NowPlayingBar() {
 
 /** Shown wherever TIDAL content is listed, per TIDAL's attribution guidelines. */
 @Composable
-private fun Attribution() {
+internal fun Attribution() {
     Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text("Content provided by TIDAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

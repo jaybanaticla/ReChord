@@ -103,3 +103,17 @@ Every TIDAL screen shows "Content provided by TIDAL" and the TIDAL name. Follow 
 Tests: `app/src/test/java/com/music/bitchord/tidal/`.
 
 > Part of the ReChord docs: see the [Documentation Map](../AGENTS.md#documentation-map).
+
+## Provider switch (phone)
+
+A "Provider ▾" pill at the top right of Home, Local and Search opens a "Listen with" sheet:
+YouTube Music (default, today's app unchanged), TIDAL (shown only when a client ID is
+configured) and Local Music. The choice is remembered (MusicProviders).
+
+- TIDAL: Home shows Your Daily Mixes, Mixes for you (New Release, Discovery, radio from
+  the last TIDAL track played), Your Playlists and Favourite Albums. Library shows
+  playlists, favourite tracks and albums. Search defaults to the TIDAL segment.
+  Mixes need the recommendations.read scope; if those calls fail (401/403) the mix
+  shelves are hidden and the rest of Home still loads.
+- Local Music: reuses the existing local-only layout (Local, Library, Search tabs).
+- The TV app is unchanged for now.
