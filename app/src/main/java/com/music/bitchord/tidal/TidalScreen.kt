@@ -106,7 +106,10 @@ fun TidalScreen(contentPadding: PaddingValues, tv: Boolean = false, onBack: (() 
                 Spacer(Modifier.height(16.dp))
                 TextButton(onClick = { TidalAccount.cancel() }) { Text("Cancel") }
             }
-            is TidalAuthState.SignedIn -> SignedInContent(tv)
+            is TidalAuthState.SignedIn -> Column {
+                TidalQualityRow()
+                SignedInContent(tv)
+            }
         }
     }
 }
@@ -158,7 +161,7 @@ internal fun SignedInContent(tv: Boolean, showSearch: Boolean = true) {
         tracks = emptyList(); albums = emptyList(); playlists = emptyList()
         when {
             o != null -> load { tracks = o.load() }
-            tab == TidalTab.PLAYLISTS -> load { playlists = api.myPlaylists().items }
+            tab == TidalTab.PLAYLISTS -> load { playlists = api.myPlaylistsWithArt() }
             tab == TidalTab.TRACKS -> load { tracks = api.favoriteTracks().items }
             tab == TidalTab.ALBUMS -> load { albums = api.favoriteAlbums().items }
             tab == TidalTab.SEARCH && query.isNotBlank() -> load { tracks = api.searchTracks(query).items }
@@ -230,7 +233,7 @@ internal fun Row2(art: String?, title: String, subtitle: String?, onClick: () ->
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -241,5 +244,33 @@ internal fun Row2(art: String?, title: String, subtitle: String?, onClick: () ->
 internal fun Attribution() {
     Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text("Content provided by TIDAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** TIDAL streaming quality: High (AAC), Lossless (FLAC) or Max (hi-res FLAC). */
+@Composable
+internal fun TidalQualityRow() {
+    var q by remember { mutableStateOf(MusicProviders.tidalQuality) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Text("Streaming quality", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            TidalQuality.entries.forEach { option ->
+                androidx.compose.material3.FilterChip(
+                    selected = q == option,
+                    onClick = { q = option; TidalPlayback.setQuality(option) },
+                    label = { Text(option.label) },
+                )
+            }
+        }
+        Text(q.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // What TIDAL actually served for the playing track, so quality and previews can be checked.
+        val np by TidalPlayback.state.collectAsState()
+        np.current?.let { t ->
+            val served = listOfNotNull(
+                np.presentation?.let { if (it == "PREVIEW") "30-second preview" + (np.previewReason?.let { r -> " ($r)" } ?: "") else "Full track" },
+                np.streamInfo,
+            ).joinToString(" · ").ifBlank { "waiting for TIDAL…" }
+            Text("Now: " + t.title + " — " + served, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
     }
 }

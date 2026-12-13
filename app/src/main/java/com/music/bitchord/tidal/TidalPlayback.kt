@@ -16,9 +16,12 @@ import com.music.bitchord.playback.PlaybackService
 import com.tidal.sdk.eventproducer.EventProducer
 import com.tidal.sdk.eventproducer.model.EventsConfig
 import com.tidal.sdk.player.Player
+import com.tidal.sdk.player.common.model.AssetPresentation
+import com.tidal.sdk.player.common.model.AudioQuality
 import com.tidal.sdk.player.common.model.MediaProduct
 import com.tidal.sdk.player.common.model.ProductType
 import com.tidal.sdk.player.playbackengine.model.Event
+import com.tidal.sdk.player.playbackengine.model.PlaybackContext
 import com.tidal.sdk.player.playbackengine.model.PlaybackState
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,13 @@ data class TidalNowPlaying(
     val buffering: Boolean = false,
     val positionMs: Long = 0,
     val error: String? = null,
+    /** What TIDAL actually streams for the current track, e.g. "FLAC 16-bit/44.1 kHz". */
+    val streamInfo: String? = null,
+    /** TIDAL served a 30-second preview instead of the full track. */
+    val preview: Boolean = false,
+    val previewReason: String? = null,
+    /** TIDAL's asset presentation for the current track: FULL or PREVIEW. */
+    val presentation: String? = null,
 ) {
     val current: TidalTrack? get() = queue.getOrNull(index)
     val hasNext: Boolean get() = index in 0 until queue.lastIndex
@@ -119,7 +129,7 @@ object TidalPlayback {
                     credentialsProvider = auth.credentialsProvider,
                     eventSender = events,
                     version = BuildConfig.VERSION_NAME,
-                ).also { it.playbackEngine } // build the engine here, not on first use on main
+                ).also { applyQuality(it, MusicProviders.tidalQuality) } // also builds the engine here, off main
             }.also { p ->
                 player = p
                 eventsJob = scope.launch { p.playbackEngine.events.collect { runCatching { onEvent(it) }.onFailure { t -> fail(t, "TIDAL playback failed") } } }
@@ -150,7 +160,18 @@ object TidalPlayback {
                 val id = e.mediaProduct.productId
                 val i = s.queue.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: s.index
                 s.queue.getOrNull(i)?.let { MusicProviders.lastTidalTrackId = it.id }
-                s.copy(index = i, positionMs = 0).also(::queueNext)
+                val c = e.playbackContext
+                val track = c as? PlaybackContext.Track
+                val preview = c.assetPresentation == AssetPresentation.PREVIEW
+                if (preview) notePreview(track?.previewReason?.name)
+                s.copy(
+                    index = i,
+                    positionMs = 0,
+                    streamInfo = track?.let { streamInfo(it.audioQuality?.name, it.audioCodec, it.audioBitDepth, it.audioSampleRate, it.audioBitRate) },
+                    preview = preview,
+                    previewReason = track?.previewReason?.name,
+                    presentation = c.assetPresentation.name,
+                ).also(::queueNext)
             }
             is Event.MediaProductEnded -> if (!s.hasNext) s.copy(playing = false) else s
             is Event.Error -> s.copy(playing = false, buffering = false, error = errorText(e))
@@ -165,6 +186,39 @@ object TidalPlayback {
         is Event.Error.MonthlyStreamQuotaExceeded -> "TIDAL's streaming limit for this app was reached."
         is Event.Error.Network -> "Network problem — check your connection."
         else -> "TIDAL couldn't play this track (" + e.javaClass.simpleName + ")."
+    }
+
+    /** Sets the streaming quality on the Player (both Wi-Fi and mobile data). */
+    private fun applyQuality(p: Player, q: TidalQuality) {
+        val aq = AudioQuality.valueOf(q.name)
+        p.playbackEngine.streamingWifiAudioQuality = aq
+        p.playbackEngine.streamingCellularAudioQuality = aq
+    }
+
+    /** Changes quality now; the next track (or a replay) streams at it. */
+    fun setQuality(q: TidalQuality) {
+        MusicProviders.tidalQuality = q
+        player?.let { p -> guarded { applyQuality(p, q) } }
+    }
+
+    private var previewNoticeShown = false
+
+    /**
+     * TIDAL decides whether a track is served in full or as a 30-second PREVIEW. Third-party
+     * client IDs currently get previews only (see docs/tidal.md); ReChord does not work around
+     * it, it says so once per session.
+     */
+    private fun notePreview(reason: String?) {
+        if (previewNoticeShown) return
+        previewNoticeShown = true
+        app?.let {
+            Toast.makeText(
+                it,
+                "TIDAL is only allowing a 30-second preview" + (reason?.let { r -> " ($r)" } ?: "") +
+                    ". TIDAL limits full-length playback for third-party apps.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     /** Plays [tracks] from [startIndex] through the TIDAL Player, in the app's own player. */
@@ -304,4 +358,16 @@ object TidalPlayback {
             _state.value = TidalNowPlaying()
         }
     }
+}
+
+/** "FLAC 24-bit/96 kHz", "AAC 320 kbps", or the quality name when TIDAL says little. Pure, unit tested. */
+internal fun streamInfo(quality: String?, codec: String?, bitDepth: Int?, sampleRate: Int?, bitRate: Int?): String? {
+    val c = codec?.uppercase()?.let { if (it.contains("FLAC")) "FLAC" else if (it.contains("MP4A") || it.contains("AAC")) "AAC" else it }
+    val lossless = c == "FLAC" || quality == "LOSSLESS" || quality == "HI_RES_LOSSLESS"
+    val detail = if (lossless && bitDepth != null && sampleRate != null) {
+        val khz = sampleRate / 1000.0
+        " " + bitDepth + "-bit/" + (if (khz % 1.0 == 0.0) khz.toInt().toString() else khz.toString()) + " kHz"
+    } else if (!lossless && bitRate != null && bitRate > 0) " " + (bitRate / 1000) + " kbps" else ""
+    val name = c ?: quality?.replace('_', ' ')?.lowercase()?.replaceFirstChar { it.uppercase() } ?: return null
+    return name + detail
 }

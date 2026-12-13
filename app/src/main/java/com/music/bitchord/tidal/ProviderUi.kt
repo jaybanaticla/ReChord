@@ -146,7 +146,9 @@ fun TidalLibraryScreen(contentPadding: PaddingValues) {
     val auth by TidalAccount.state.collectAsState()
     LaunchedEffect(Unit) { TidalAccount.init(context) }
     Box(Modifier.fillMaxSize().padding(contentPadding).padding(horizontal = 16.dp)) {
-        if (auth is TidalAuthState.SignedIn) SignedInContent(tv = false, showSearch = false) else SignInCard()
+        if (auth is TidalAuthState.SignedIn) {
+            Column { TidalQualityRow(); SignedInContent(tv = false, showSearch = false) }
+        } else SignInCard()
     }
 }
 

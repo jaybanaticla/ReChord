@@ -3095,7 +3095,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onFailure = {
                     if (it is com.music.bitchord.tidal.TidalNotSignedIn) UiState.Error(TIDAL_SIGN_IN_PROMPT)
-                    else UiState.Error("Couldn't reach TIDAL. Try again.")
+                    else UiState.Error("Couldn't reach TIDAL (" + (it.message ?: it.javaClass.simpleName) + "). Try again.")
                 },
             )
         }

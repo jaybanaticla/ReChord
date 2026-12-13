@@ -40,7 +40,9 @@ class TidalSessionPlayer : SimpleBasePlayer(Looper.getMainLooper()), ExternalDec
         if (s.queue.isEmpty() || s.index < 0) {
             return builder.setPlaybackState(Player.STATE_IDLE).build()
         }
-        val items = s.queue.mapIndexed { i, t -> itemData(i, t) }
+        val items = s.queue.mapIndexed { i, t ->
+            itemData(i, t, if (i == s.index) label(s) else null)
+        }
         val error = s.error?.let { PlaybackException(it, null, ERROR_CODE) }
         return builder
             .setPlaylist(items)
@@ -137,9 +139,11 @@ class TidalSessionPlayer : SimpleBasePlayer(Looper.getMainLooper()), ExternalDec
         private const val EXTRA_DURATION = "bitchord.durationText"
         private const val EXTRA_EXPLICIT = "bitchord.explicit"
         private const val EXTRA_PLAYBACK_SOURCE = "bitchord.playbackSource"
+        private const val EXTRA_SOURCE_QUALITY = "bitchord.sourceQuality"
 
-        fun mediaItemOf(t: TidalTrack): MediaItem {
+        fun mediaItemOf(t: TidalTrack, label: String? = null): MediaItem {
             val extras = Bundle().apply {
+                label?.let { putString(EXTRA_SOURCE_QUALITY, it) }
                 t.durationSec?.let { putString(EXTRA_DURATION, "%d:%02d".format(it / 60, it % 60)) }
                 if (t.explicit) putBoolean(EXTRA_EXPLICIT, true)
                 putString(EXTRA_PLAYBACK_SOURCE, "TIDAL")
@@ -178,10 +182,14 @@ class TidalSessionPlayer : SimpleBasePlayer(Looper.getMainLooper()), ExternalDec
             )
         }
 
-        private fun itemData(i: Int, t: TidalTrack): MediaItemData =
+        /** What the full player's small TIDAL label adds: the stream, and "30s preview". */
+        private fun label(s: TidalNowPlaying): String? =
+            listOfNotNull(s.streamInfo, if (s.preview) "30s preview" else null).joinToString(" · ").ifBlank { null }
+
+        private fun itemData(i: Int, t: TidalTrack, label: String?): MediaItemData =
             // The uid must be unique per row: the same track can sit in a queue twice.
             MediaItemData.Builder("$i:${t.mediaId}")
-                .setMediaItem(mediaItemOf(t))
+                .setMediaItem(mediaItemOf(t, label))
                 .setDurationUs((t.durationSec ?: 0).toLong() * 1_000_000L)
                 .build()
     }

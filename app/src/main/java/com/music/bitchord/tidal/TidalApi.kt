@@ -19,10 +19,27 @@ class TidalApi(
     private val countryCode: () -> String = { Locale.getDefault().country.ifBlank { "US" } },
 ) {
     suspend fun searchTracks(query: String, cursor: String? = null): TidalPage<TidalTrack> =
-        enrich(TidalJson.tracks(get(TidalPaths.searchTracks(query, countryCode(), cursor))))
+        enrich(search(query, "tracks", cursor, TidalJson::tracks))
 
     suspend fun searchAlbums(query: String, cursor: String? = null): TidalPage<TidalAlbum> =
-        albumArt(TidalJson.albums(get(TidalPaths.searchAlbums(query, countryCode(), cursor))))
+        albumArt(search(query, "albums", cursor, TidalJson::albums))
+
+    /**
+     * The search id is opaque now: the first page comes from /searchResults?filter[query]=,
+     * later pages from /searchResults/{id}/relationships/{rel}. The returned cursor carries
+     * both ("id cursor") so callers keep passing one string.
+     */
+    private suspend fun <T> search(query: String, rel: String, cursor: String?, parse: (String) -> TidalPage<T>): TidalPage<T> {
+        if (cursor != null) {
+            val id = cursor.substringBefore(' ')
+            val c = cursor.substringAfter(' ', "")
+            val page = parse(get(TidalPaths.searchPage(id, rel, countryCode(), c)))
+            return page.copy(nextCursor = page.nextCursor?.let { id + " " + it })
+        }
+        val (id, doc) = TidalJson.searchRelationship(get(TidalPaths.search(query, rel, countryCode())), rel)
+        val page = parse(doc)
+        return page.copy(nextCursor = if (id != null) page.nextCursor?.let { id + " " + it } else null)
+    }
 
     suspend fun favoriteTracks(cursor: String? = null): TidalPage<TidalTrack> =
         enrich(TidalJson.tracks(get(TidalPaths.favoriteTracks(countryCode(), cursor))))
@@ -109,7 +126,12 @@ class TidalApi(
         try {
             val code = conn.responseCode
             if (code == 401 || code == 403) throw TidalNotSignedIn("TIDAL refused the request ($code)")
-            if (code !in 200..299) throw IOException("TIDAL API error $code")
+            if (code !in 200..299) {
+                // TIDAL's JSON:API error detail says what was wrong; no token is in it.
+                val detail = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                    ?.let { Regex(""""detail"\s*:\s*"([^"]{1,160})""").find(it)?.groupValues?.get(1) }
+                throw IOException("TIDAL API error $code" + (detail?.let { ": $it" } ?: ""))
+            }
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -127,6 +149,12 @@ class TidalNotSignedIn(message: String = "Not signed in to TIDAL") : IOException
 object TidalPaths {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
     private fun page(cursor: String?) = if (cursor.isNullOrBlank()) "" else "&page%5Bcursor%5D=" + enc(cursor)
+
+    fun search(q: String, rel: String, cc: String) =
+        "/searchResults?countryCode=" + cc + "&filter%5Bquery%5D=" + enc(q.trim()) + "&include=" + rel
+
+    fun searchPage(id: String, rel: String, cc: String, cursor: String) =
+        "/searchResults/" + enc(id) + "/relationships/" + rel + "?countryCode=" + cc + "&include=" + rel + "&page%5Bcursor%5D=" + enc(cursor)
 
     fun searchTracks(q: String, cc: String, cursor: String? = null) =
         "/searchResults/${enc(q.trim())}/relationships/tracks?countryCode=$cc&include=tracks${page(cursor)}"

@@ -40,6 +40,26 @@ object TidalJson {
 
     fun parseDocument(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
 
+    /**
+     * /searchResults?filter[query]=… returns one searchResults resource whose [rel]
+     * relationship links the hits. Re-shaped into a plain collection document (hits as data,
+     * the same included, the relationship's links) so [tracks] and [albums] read it; the
+     * opaque search id comes back for paging through /searchResults/{id}/relationships/[rel].
+     */
+    fun searchRelationship(text: String, rel: String): Pair<String?, String> {
+        val root = parseDocument(text)
+        val data = root["data"] as? JsonObject
+        val r = (data?.get("relationships") as? JsonObject)?.get(rel) as? JsonObject
+        val reshaped = JsonObject(
+            buildMap {
+                put("data", r?.get("data") ?: JsonArray(emptyList()))
+                root["included"]?.let { put("included", it) }
+                r?.get("links")?.let { put("links", it) }
+            },
+        )
+        return data?.str("id") to reshaped.toString()
+    }
+
     /** Search results / collection items / playlist items whose data are track references or tracks. */
     fun tracks(text: String): TidalPage<TidalTrack> {
         val doc = Doc(parseDocument(text))
