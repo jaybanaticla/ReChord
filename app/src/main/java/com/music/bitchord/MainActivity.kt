@@ -3870,10 +3870,12 @@ private fun BitChordApp(
                                 sourceSwitcher = if (localOnly) null else {
                                     {
                                         SegmentedControl(
-                                            options = listOf(
+                                            options = listOfNotNull(
                                                 stringResource(R.string.search_source_youtube),
                                                 stringResource(R.string.library),
                                                 stringResource(R.string.search_source_addons),
+                                                // Last, so its index is SearchSource.TIDAL's.
+                                                "TIDAL".takeIf { com.music.bitchord.tidal.TidalConfig.isConfigured },
                                             ),
                                             selectedIndex = searchSource.ordinal,
                                             onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
@@ -3882,14 +3884,16 @@ private fun BitChordApp(
                                 },
                                 searchingLibrary = localOnly || searchSource == SearchSource.LIBRARY,
                                 libraryResults = libraryResults,
-                                searchingAddons = !localOnly && searchSource == SearchSource.ADDONS,
+                                // TIDAL results reuse the addon list: same rows, same look.
+                                searchingAddons = !localOnly && (searchSource == SearchSource.ADDONS || searchSource == SearchSource.TIDAL),
                                 addonResults = addonResults,
                                 isBlocked = { song ->
                                     val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
                                     !SourceRegistry.permitsForPlayback(configId, addonCeiling)
                                 },
                                 onBlockedSongClick = { song -> blockedAddonSong = song },
-                                addonHistory =viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
+                                addonHistory = viewModel.addonSearchHistory.collectAsStateWithLifecycle().value
+                                    .takeIf { searchSource == SearchSource.ADDONS }.orEmpty(),
                                 onAddonHistoryClick = { term ->
                                     viewModel.onQueryChange(term)
                                     viewModel.submitSearch()
@@ -3899,7 +3903,9 @@ private fun BitChordApp(
                                 // The same queue opening the Local Music folder and
                                 // tapping the row there would give.
                                 onLibrarySongClick = { songs, index ->
-                                    if (searchSource == SearchSource.ADDONS) {
+                                    if (searchSource == SearchSource.TIDAL) {
+                                        viewModel.playTidalSearchResult(index)
+                                    } else if (searchSource == SearchSource.ADDONS) {
                                         songs.getOrNull(index)?.let { song ->
                                             playRadio(
                                                 song,

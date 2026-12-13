@@ -126,7 +126,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+/**
+ * Where the Search tab looks. [TIDAL] is offered only when this build has a TIDAL client
+ * id (see TidalConfig) and is the last entry, so the segmented control's index still maps
+ * straight onto [entries].
+ */
+enum class SearchSource { YOUTUBE, LIBRARY, ADDONS, TIDAL }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -2954,7 +2959,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _typeaheadResults.value = emptyList()
             _results.value = null
             addonSearchJob?.cancel()
-            _addonResults.value = null
+            _addonResults.value = tidalSignInPrompt()
             // The list is about to switch from search results to recent
             // searches (or the empty state) — without this it can keep
             // whatever scroll offset the results list was left at, landing
@@ -2988,6 +2993,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _typeaheadResults.value = emptyList()
         if (_searchSource.value == SearchSource.ADDONS) {
             runAddonSearch(q)
+            return
+        }
+        if (_searchSource.value == SearchSource.TIDAL) {
+            runTidalSearch(q)
             return
         }
         runSearch(refresh = true)
@@ -3045,8 +3054,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (source) {
             SearchSource.LIBRARY -> loadLibrarySongs()
             SearchSource.YOUTUBE -> submitSearch()
-            SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
+            SearchSource.ADDONS, SearchSource.TIDAL -> {
+                addonSearchJob?.cancel()
+                _addonResults.value = tidalSignInPrompt()
+                if (_query.value.isNotBlank()) submitSearch()
+            }
         }
+    }
+
+    /** The TIDAL rows last shown in Search, in order, so a tap can queue them through TidalPlayback. */
+    private var tidalSearchTracks: List<com.music.bitchord.tidal.TidalTrack> = emptyList()
+
+    /** In the TIDAL segment while signed out: the prompt that stands in for results. */
+    private fun tidalSignInPrompt(): UiState<List<Song>>? =
+        if (_searchSource.value == SearchSource.TIDAL &&
+            com.music.bitchord.tidal.TidalAccount.state.value !is com.music.bitchord.tidal.TidalAuthState.SignedIn
+        ) {
+            UiState.Error(TIDAL_SIGN_IN_PROMPT)
+        } else {
+            null
+        }
+
+    /**
+     * Searches the TIDAL catalogue (official API v2) and shows the rows in the same list
+     * the addon results use, as Songs carrying "tidal:track:" ids. They play through
+     * [com.music.bitchord.tidal.TidalPlayback], never through ReChord's resolver.
+     */
+    private fun runTidalSearch(q: String) {
+        addonSearchJob?.cancel()
+        _searchScrollReset.value += 1
+        com.music.bitchord.tidal.TidalAccount.init(getApplication())
+        tidalSignInPrompt()?.let { _addonResults.value = it; return }
+        _addonResults.value = UiState.Loading
+        addonSearchJob = viewModelScope.launch {
+            val result = runCatching { com.music.bitchord.tidal.TidalAccount.api.searchTracks(q).items }
+            _addonResults.value = result.fold(
+                onSuccess = { tracks ->
+                    tidalSearchTracks = tracks
+                    UiState.Success(tracks.map(com.music.bitchord.tidal.TidalSongs::toSong))
+                },
+                onFailure = {
+                    if (it is com.music.bitchord.tidal.TidalNotSignedIn) UiState.Error(TIDAL_SIGN_IN_PROMPT)
+                    else UiState.Error("Couldn't reach TIDAL. Try again.")
+                },
+            )
+        }
+    }
+
+    /** Plays the TIDAL search results from [index] through the official TIDAL Player. */
+    fun playTidalSearchResult(index: Int) {
+        val tracks = tidalSearchTracks
+        if (index !in tracks.indices) return
+        com.music.bitchord.tidal.TidalPlayback.play(getApplication(), tracks, index)
     }
 
     /**
@@ -3429,6 +3488,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** Stands in for TIDAL results in Search while signed out. */
+        const val TIDAL_SIGN_IN_PROMPT = "Sign in to TIDAL to search it here: Settings → Sources → TIDAL."
+
         /** Today's Top Picks row, kept so the next launch paints it before any request. */
         private const val TOP_PICKS_FILE = "top_picks_v5.json"
 
