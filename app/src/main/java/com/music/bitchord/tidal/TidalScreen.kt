@@ -213,7 +213,6 @@ internal fun SignedInContent(tv: Boolean, showSearch: Boolean = true) {
                 }
             }
         }
-        NowPlayingBar()
         Attribution()
     }
 }
@@ -233,26 +232,6 @@ internal fun Row2(art: String?, title: String, subtitle: String?, onClick: () ->
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-internal fun NowPlayingBar() {
-    val np by TidalPlayback.state.collectAsState()
-    val t = np.current ?: return
-    Surface(tonalElevation = 3.dp, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Column(Modifier.padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text(t.artistLine, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = TidalPlayback::previous, enabled = true) { Text("⏮") }
-                TextButton(onClick = TidalPlayback::togglePlay) { Text(if (np.playing) "⏸" else "▶") }
-                TextButton(onClick = TidalPlayback::next, enabled = np.hasNext) { Text("⏭") }
-            }
-            np.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

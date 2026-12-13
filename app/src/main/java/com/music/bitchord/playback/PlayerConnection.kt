@@ -585,7 +585,8 @@ fun rememberPlayerReads(controller: MediaController?): PlayerReads {
                 )
             }
             override fun onPlayerErrorChanged(error: androidx.media3.common.PlaybackException?) {
-                sync(error?.let { "Playback failed: ${it.errorCodeName}" })
+                // TIDAL's errors carry their own readable text (and the cause's class).
+                sync(error?.let { if (it.errorCode == com.music.bitchord.tidal.TidalSessionPlayer.ERROR_CODE) it.message else "Playback failed: ${it.errorCodeName}" })
             }
         }
         player.addListener(listener)

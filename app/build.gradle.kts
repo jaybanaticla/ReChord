@@ -472,6 +472,9 @@ dependencies {
     // Player, which is the only thing allowed to play TIDAL audio. TrueTime comes from JitPack.
     implementation("com.tidal.sdk:auth:0.12.0")
     implementation("com.tidal.sdk:eventproducer:0.4.0")
+    // Normally arrives through player-playback-engine, which is excluded below — without it
+    // the Player constructor throws NoClassDefFoundError (StreamingApiTimeoutConfig).
+    implementation("com.tidal.sdk:player-streaming-api:0.0.80")
     implementation("com.tidal.sdk:player:0.0.80") {
         // The engine comes from :tidal-player-shaded instead, paired with its own
         // relocated Media3 1.5.0 so it never runs against ReChord's 1.11 (the crash

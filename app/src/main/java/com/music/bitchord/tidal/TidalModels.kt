@@ -9,6 +9,8 @@ data class TidalTrack(
     val durationSec: Int? = null,
     val explicit: Boolean = false,
     val artworkUrl: String? = null,
+    /** The album's id, used to fetch cover art when the listing did not include it. */
+    val albumId: String? = null,
 ) {
     val artistLine: String get() = artists.joinToString(", ")
     val mediaId: String get() = TidalUri.track(id)

@@ -87,7 +87,8 @@ object TidalJson {
 
     private fun track(o: JsonObject, doc: Doc): TidalTrack? {
         val a = o.attrs() ?: return null
-        val album = doc.related(o, "albums").firstOrNull()
+        val albumRef = o.refs("albums").firstOrNull()
+        val album = albumRef?.let(doc::resolve)
         val version = a.str("version")?.takeIf { it.isNotBlank() }
         val title = a.str("title") ?: return null
         return TidalTrack(
@@ -98,20 +99,33 @@ object TidalJson {
             durationSec = isoDurationSeconds(a.str("duration")),
             explicit = (a["explicit"] as? JsonPrimitive)?.booleanOrNull == true,
             artworkUrl = album?.let { artwork(doc.related(it, "coverArt").firstOrNull()) },
+            albumId = albumRef?.id,
         )
     }
 
-    /** Picks a mid-size image from an artworks resource (files are listed largest first). */
-    private fun artwork(art: JsonObject?): String? {
-        val files = (art?.attrs()?.get("files") as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-        if (files.isEmpty()) return null
+    /**
+     * Picks the image closest to 640 px wide from an artworks resource. Video artworks are
+     * skipped; files without a width still count, after the sized ones.
+     */
+    internal fun artwork(art: JsonObject?): String? {
+        val a = art?.attrs() ?: return null
+        if (a.str("mediaType")?.equals("VIDEO", ignoreCase = true) == true) return null
+        val files = (a["files"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         val sized = files.mapNotNull { f ->
-            val href = f.str("href") ?: return@mapNotNull null
+            val href = f.str("href")?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+            val type = f.str("type")
+            if (type != null && !type.startsWith("image")) return@mapNotNull null
             val w = (f["meta"] as? JsonObject)?.int("width") ?: 0
             href to w
         }
-        return (sized.filter { it.second in 240..800 }.minByOrNull { it.second } ?: sized.firstOrNull())?.first
+        if (sized.isEmpty()) return null
+        return sized.filter { it.second > 0 }.minByOrNull { kotlin.math.abs(it.second - 640) }?.first
+            ?: sized.first().first
     }
+
+    /** Album id to cover URL, from an /albums?include=coverArt document. */
+    fun albumArt(text: String): Map<String, String> =
+        albums(text).items.mapNotNull { a -> a.artworkUrl?.let { a.id to it } }.toMap()
 
     /** ISO 8601 durations as TIDAL sends them, e.g. PT3M5S, PT1H2M, PT45.5S. */
     fun isoDurationSeconds(value: String?): Int? {

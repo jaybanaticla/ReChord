@@ -260,7 +260,6 @@ fun TidalHomeScreen(contentPadding: PaddingValues) {
                 item { Attribution() }
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp)) { NowPlayingBar() }
     }
 }
 

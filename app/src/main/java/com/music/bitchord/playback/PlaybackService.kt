@@ -1648,6 +1648,8 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
             .build()
+        ExternalDeckHost.showHook = { deck -> sessionFacade?.showExternal(deck) }
+        ExternalDeckHost.leaveHook = { sessionFacade?.returnHome() }
         buttons.refreshCustomLayouts()
 
         // Last, so a receiver that outlived the app is adopted by a service
@@ -2369,6 +2371,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        ExternalDeckHost.showHook = null
+        ExternalDeckHost.leaveHook = null
         DirectSourceGate.reset()
         crossfade?.cancelAutoMixVisual()
         queue.invalidateQueueUndo()

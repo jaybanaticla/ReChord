@@ -31,7 +31,7 @@ class TidalJsonTest {
         assertEquals("Album Y", a.album)
         assertEquals(185, a.durationSec)
         assertTrue(a.explicit)
-        assertEquals("https://img/320.jpg", a.artworkUrl)
+        assertEquals("https://img/640.jpg", a.artworkUrl)
         assertEquals("tidal:track:111", a.mediaId)
         assertEquals(45, page.items[1].durationSec)
         assertEquals("abc123", page.nextCursor)

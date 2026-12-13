@@ -89,7 +89,60 @@ internal class StableSessionPlayer(
         delegate.addListener(relay)
     }
 
+    /**
+     * ReChord's own deck while an [ExternalDeck] (TIDAL) stands in front of the session, so
+     * the mini player, full player, queue, notification and media buttons all follow it.
+     */
+    @Volatile private var home: Player? = null
+
+    /** Whether an [ExternalDeck] currently owns playback. */
+    val externalActive: Boolean get() = home != null
+
+    /**
+     * ReChord's deck starting to sound while TIDAL is in front (a queue row tapped, history
+     * replayed, a custom command) means ReChord wants the session back.
+     */
+    private val homeWatch = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying && home != null) returnHome()
+        }
+    }
+
+    /** Puts [deck] behind the session, pausing ReChord's own deck first. */
+    fun showExternal(deck: ExternalDeck) {
+        if (released || deck === delegate) return
+        if (home == null) {
+            val h = delegate
+            runCatching { h.pause() }
+            home = h
+            h.addListener(homeWatch)
+        }
+        swap(deck)
+    }
+
+    /** Hands the session back to ReChord's own deck, pausing the external one. */
+    fun returnHome() {
+        val h = home ?: return
+        home = null
+        h.removeListener(homeWatch)
+        (delegate as? ExternalDeck)?.onSessionLeft()
+        swap(h)
+    }
+
     fun switchTo(next: Player) {
+        // A rebuilt or crossfaded ReChord deck while TIDAL plays replaces the deck waiting
+        // behind it, not TIDAL.
+        val h = home
+        if (h != null && next !is ExternalDeck) {
+            h.removeListener(homeWatch)
+            home = next
+            next.addListener(homeWatch)
+            return
+        }
+        swap(next)
+    }
+
+    private fun swap(next: Player) {
         if (released || next === delegate) return
         val pausedDuringSwitch = (delegate as? com.music.bitchord.playback.session.SessionPlayer)
             ?.flushPendingTransportFade() == true
@@ -273,6 +326,8 @@ internal class StableSessionPlayer(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
+        // A new ReChord queue while TIDAL plays: ReChord takes the session back first.
+        if (delegate is ExternalDeck) returnHome()
         // SimpleBasePlayer passes C.INDEX_UNSET for setMediaItems(items,
         // resetPosition = true). Handed to ExoPlayer as an index, that means
         // "keep the current index and position" — the opposite — and throws

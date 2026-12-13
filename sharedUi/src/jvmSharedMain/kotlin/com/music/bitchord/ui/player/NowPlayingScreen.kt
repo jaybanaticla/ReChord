@@ -4929,6 +4929,18 @@ private fun NowPlayingScreenBody(args: NowPlayingArgs): Unit = with(args) {
                                             startDelayMillis = if (titleOverflowing) MARQUEE_ARTIST_STAGGER_MS else 0L,
                                             onOpenArtist = onOpenArtist,
                                         )
+                                        // TIDAL's required attribution, kept small.
+                                        if (song.videoId.startsWith("tidal:")) {
+                                            androidx.compose.material3.Text(
+                                                text = "TIDAL",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = 2.sp,
+                                                ),
+                                                color = artistColor.copy(alpha = 0.6f),
+                                                modifier = Modifier.padding(top = 2.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }

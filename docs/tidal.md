@@ -117,3 +117,25 @@ configured) and Local Music. The choice is remembered (MusicProviders).
   shelves are hidden and the rest of Home still loads.
 - Local Music: reuses the existing local-only layout (Local, Library, Search tabs).
 - The TV app is unchanged for now.
+
+## Playback through the app's own player (v4)
+
+TIDAL tracks play in ReChord's one player UI. TidalSessionPlayer (a Media3 Player over
+TidalPlayback) is an ExternalDeck: while a TIDAL track plays, StableSessionPlayer (the
+session's facade) stands it in front of ReChord's MediaSession, so the mini player, full
+player, queue, notification, lock screen and headset buttons drive TIDAL. Setting a new
+ReChord queue, or ReChord's own deck starting to play, hands the session back and pauses
+TIDAL. There is no separate TIDAL service, bar or controls; the full player shows a small
+"TIDAL" label under the artist as attribution.
+
+Errors from the TIDAL Player surface in the player with the exception class and message
+(release builds strip logcat).
+
+Dependency note: player-playback-engine is excluded in favour of the shaded copy, so
+player-streaming-api, which only arrived through it, is declared explicitly. Without it the
+Player constructor throws NoClassDefFoundError (the v3 "couldn't start" bug).
+TidalPlayerClasspathTest guards this, and R8 no longer has -dontwarn for com.tidal.sdk.
+
+Artwork: track and album cover art comes from the album's coverArt relationship
+(artworks files, nearest to 640 px). Listings that do not include it are filled with one
+batched /albums?filter[id]=…&include=coverArt call.

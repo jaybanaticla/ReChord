@@ -101,7 +101,6 @@
 # The official TIDAL SDK (auth, eventproducer, player) reaches for its own classes through
 # Dagger, Retrofit and Gson; keep it whole rather than guess which members it reflects on.
 -keep class com.tidal.sdk.** { *; }
--dontwarn com.tidal.sdk.**
 # The TIDAL engine's private Media3 1.5 (see tidal-player-shaded). Its own consumer rules
 # name androidx.media3 and no longer match, so keep it whole too.
 -keep class com.music.bitchord.tidal.media3v15.** { *; }

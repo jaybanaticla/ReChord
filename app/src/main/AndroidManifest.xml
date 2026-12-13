@@ -823,15 +823,6 @@
                 <data android:scheme="rechord-tidal" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
-        <!-- TIDAL playback: the official TIDAL Player behind its own MediaSession. -->
-        <service
-            android:name=".tidal.TidalPlaybackService"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-            </intent-filter>
-        </service>
     </application>
 
 </manifest>

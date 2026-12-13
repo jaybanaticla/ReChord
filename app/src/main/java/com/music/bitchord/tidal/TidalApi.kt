@@ -22,13 +22,13 @@ class TidalApi(
         enrich(TidalJson.tracks(get(TidalPaths.searchTracks(query, countryCode(), cursor))))
 
     suspend fun searchAlbums(query: String, cursor: String? = null): TidalPage<TidalAlbum> =
-        TidalJson.albums(get(TidalPaths.searchAlbums(query, countryCode(), cursor)))
+        albumArt(TidalJson.albums(get(TidalPaths.searchAlbums(query, countryCode(), cursor))))
 
     suspend fun favoriteTracks(cursor: String? = null): TidalPage<TidalTrack> =
         enrich(TidalJson.tracks(get(TidalPaths.favoriteTracks(countryCode(), cursor))))
 
     suspend fun favoriteAlbums(cursor: String? = null): TidalPage<TidalAlbum> =
-        TidalJson.albums(get(TidalPaths.favoriteAlbums(countryCode(), cursor)))
+        albumArt(TidalJson.albums(get(TidalPaths.favoriteAlbums(countryCode(), cursor))))
 
     suspend fun myPlaylists(cursor: String? = null): TidalPage<TidalPlaylist> =
         TidalJson.playlists(get(TidalPaths.myPlaylists(countryCode(), cursor)))
@@ -68,12 +68,34 @@ class TidalApi(
      * them in. A failure here keeps the rows as they were rather than losing them.
      */
     private suspend fun enrich(page: TidalPage<TidalTrack>): TidalPage<TidalTrack> {
-        val missing = page.items.filter { it.artists.isEmpty() }.map { it.id }
-        if (missing.isEmpty()) return page
-        val full = runCatching {
+        val missing = page.items.filter { it.artists.isEmpty() || it.albumId == null }.map { it.id }
+        val full = if (missing.isEmpty()) emptyMap() else runCatching {
             missing.chunked(20).flatMap { TidalJson.tracks(get(TidalPaths.tracksById(it, countryCode()))).items }
-        }.getOrNull()?.associateBy { it.id } ?: return page
-        return page.copy(items = page.items.map { t -> full[t.id]?.let { f -> f.copy(artworkUrl = f.artworkUrl ?: t.artworkUrl) } ?: t })
+        }.getOrNull()?.associateBy { it.id }.orEmpty()
+        val merged = page.items.map { t -> full[t.id]?.let { f -> f.copy(artworkUrl = f.artworkUrl ?: t.artworkUrl) } ?: t }
+        return page.copy(items = trackArt(merged))
+    }
+
+    /**
+     * Cover art comes from the album's coverArt relationship, which list and search
+     * endpoints do not include; one batched /albums?include=coverArt call fills it in.
+     */
+    private suspend fun trackArt(rows: List<TidalTrack>): List<TidalTrack> {
+        val art = coverArt(rows.filter { it.artworkUrl == null }.mapNotNull { it.albumId })
+        return rows.map { t -> if (t.artworkUrl == null) t.copy(artworkUrl = art[t.albumId]) else t }
+    }
+
+    private suspend fun albumArt(page: TidalPage<TidalAlbum>): TidalPage<TidalAlbum> {
+        val art = coverArt(page.items.filter { it.artworkUrl == null }.map { it.id })
+        return page.copy(items = page.items.map { a -> if (a.artworkUrl == null) a.copy(artworkUrl = art[a.id]) else a })
+    }
+
+    private suspend fun coverArt(albumIds: List<String>): Map<String, String> {
+        val ids = albumIds.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        return ids.chunked(20).flatMap { chunk ->
+            runCatching { TidalJson.albumArt(get(TidalPaths.albumsById(chunk, countryCode()))).toList() }.getOrDefault(emptyList())
+        }.toMap()
     }
 
     private suspend fun get(path: String): String = withContext(Dispatchers.IO) {
@@ -127,6 +149,10 @@ object TidalPaths {
     /** Full track resources with artists and album, for rows whose list endpoint only links them. */
     fun tracksById(ids: List<String>, cc: String) =
         "/tracks?countryCode=$cc&filter%5Bid%5D=" + ids.joinToString(",") { enc(it) } + "&include=artists,albums"
+
+    /** Albums with their cover art. */
+    fun albumsById(ids: List<String>, cc: String) =
+        "/albums?countryCode=" + cc + "&filter%5Bid%5D=" + ids.joinToString(",") { enc(it) } + "&include=coverArt"
 
     fun dailyMixes() = "/userDailyMixes/me/relationships/items?include=items"
     fun discoveryMixes() = "/userDiscoveryMixes/me/relationships/items?include=items"
