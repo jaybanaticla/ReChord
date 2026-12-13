@@ -68,6 +68,15 @@ fun TvSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     TvChromePinned()
+    var showTidal by remember { mutableStateOf(false) }
+    if (showTidal) {
+        com.music.bitchord.tidal.TidalScreen(
+            contentPadding = PaddingValues(top = TvDimensions.ContentTop, start = 48.dp, end = 48.dp),
+            tv = true,
+            onBack = { showTidal = false },
+        )
+        return
+    }
     val signedIn by viewModel.signedIn.collectAsState()
     val account by viewModel.account.collectAsState()
 
@@ -139,6 +148,17 @@ fun TvSettingsScreen(
                     onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
                     onClick = onOpenAccount,
                 )
+            }
+
+            if (com.music.bitchord.tidal.TidalConfig.isConfigured) {
+                item {
+                    TvListRow(
+                        title = "TIDAL",
+                        value = "Open",
+                        onFocused = { blurb = "Sign in with your own TIDAL account and play TIDAL in full." },
+                        onClick = { showTidal = true },
+                    )
+                }
             }
 
             item { TvListHeader("Playback") }

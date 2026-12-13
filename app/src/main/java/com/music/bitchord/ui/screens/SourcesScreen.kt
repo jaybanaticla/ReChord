@@ -129,6 +129,8 @@ fun SourcesScreen(
     onEditSmb: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
+    /** Opens the TIDAL source (sign-in, search, library). */
+    onOpenTidal: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -369,6 +371,25 @@ fun SourcesScreen(
             },
             onDisconnect = { AppSettings.clearSmb() },
         )
+
+        // TIDAL is a separate playback path (official TIDAL Player), not a stream source
+        // in the walk above, so it gets its own entry. See docs/tidal.md.
+        SettingsGroup(
+            header = "TIDAL",
+            footer = if (com.music.bitchord.tidal.TidalConfig.isConfigured) {
+                "Sign in with your own TIDAL account to search and play TIDAL in full."
+            } else {
+                "Not configured in this build."
+            },
+        ) {
+            SettingsRow(
+                icon = SfIcons.Dns,
+                title = "TIDAL",
+                subtitle = if (com.music.bitchord.tidal.TidalConfig.isConfigured) "Search, playlists and favourites" else "Not configured",
+                enabled = com.music.bitchord.tidal.TidalConfig.isConfigured,
+                onClick = onOpenTidal,
+            )
+        }
 
         SettingsGroup(
             header = stringResource(R.string.source_matching),
