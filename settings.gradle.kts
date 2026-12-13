@@ -18,6 +18,8 @@ dependencyResolutionManagement {
 rootProject.name = "BitChord"
 include(":shared")
 include(":sharedUi")
+// The TIDAL Player engine with its own relocated Media3 1.5 — see tidal-player-shaded/build.gradle.kts.
+include(":tidal-player-shaded")
 
 // The Android module only when there is an SDK to build it against. A machine
 // set up for the desktop alone has none, and including it there fails at

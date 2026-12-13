@@ -456,7 +456,20 @@ dependencies {
     // Player, which is the only thing allowed to play TIDAL audio. TrueTime comes from JitPack.
     implementation("com.tidal.sdk:auth:0.12.0")
     implementation("com.tidal.sdk:eventproducer:0.4.0")
-    implementation("com.tidal.sdk:player:0.0.80")
+    implementation("com.tidal.sdk:player:0.0.80") {
+        // The engine comes from :tidal-player-shaded instead, paired with its own
+        // relocated Media3 1.5.0 so it never runs against ReChord's 1.11 (the crash
+        // on play). See tidal-player-shaded/build.gradle.kts.
+        exclude(group = "com.tidal.sdk", module = "player-playback-engine")
+    }
+    implementation(
+        files(rootProject.layout.projectDirectory.file("tidal-player-shaded/build/libs/tidal-player-engine-shaded.jar"))
+            .builtBy(":tidal-player-shaded:shadeJar"),
+    )
+    // What the engine pulled in besides Media3, now that its POM is no longer read.
+    implementation("org.jetbrains.kotlin:kotlin-reflect:2.3.20")
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
     // A real HTTP server for the addon tests. The addon protocol is entirely

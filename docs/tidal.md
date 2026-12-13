@@ -65,7 +65,22 @@ Other limits:
 - Full-length playback needs a TIDAL subscription; TIDAL reports subscription or region limits as errors, which the now-playing bar shows.
 - New TIDAL apps run on a limited request quota until TIDAL approves them.
 - TIDAL's developer terms allow non-commercial use. Keep the TIDAL source free of ads and paywalls.
-- The TIDAL Player SDK is built against Media3 1.5; ReChord ships Media3 1.11, which Gradle resolves for both.
+
+## Why the TIDAL engine has its own Media3 (the crash on play)
+
+TIDAL's player-playback-engine 0.0.80 is compiled against androidx.media3 **1.5.0**. ReChord ships **1.11.0**, and Gradle can put only one Media3 on the classpath. 1.11 isn't binary compatible with what the engine expects:
+
+- `MediaDrmCallback.executeKeyRequest/executeProvisionRequest` now return `MediaDrmCallback.Response`. TIDAL's `TidalMediaDrmCallback` implements the 1.5 versions (returning `byte[]`), so the first licence request throws `AbstractMethodError`.
+- The `LoadControl.Parameters` constructor the engine calls no longer exists (`NoSuchMethodError`).
+- `ExoPlayer` gained abstract methods that TIDAL's `ExtendedExoPlayer` doesn't implement.
+
+`:tidal-player-shaded` fixes this at build time. It downloads the engine and Media3 1.5.0 from Maven Central and moves Media3's package name to `com.music.bitchord.tidal.media3v15` in that bytecode, so the engine runs on exactly the Media3 it was built for, out of reach of ReChord's 1.11. Only package references are renamed. TIDAL's playback logic, DRM handling and event reporting are unchanged. `TidalEngineBinaryTest` pins this. If TIDAL releases an engine built on a newer Media3, drop the module and depend on `com.tidal.sdk:player` directly again.
+
+Every call into the TIDAL Player is also guarded, so a failure shows a message in the now-playing bar instead of crashing. The Player is built off the main thread, and the media session service is reached through a `MediaController` rather than `startForegroundService`.
+
+## Search tab
+
+When TIDAL is configured, the Search tab's source control reads **YouTube | Library | Addons | TIDAL**. The TIDAL segment searches the catalogue through API v2 and shows results in the same rows as addon results. Tapping one plays it through the TIDAL Player. While signed out, the segment shows a sign-in prompt.
 
 ## Attribution
 

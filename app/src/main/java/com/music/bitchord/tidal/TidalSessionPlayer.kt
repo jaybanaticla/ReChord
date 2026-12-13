@@ -49,8 +49,10 @@ class TidalSessionPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         if (s.queue.isEmpty() || s.index < 0) {
             return builder.setPlaybackState(Player.STATE_IDLE).build()
         }
-        val items = s.queue.map { t ->
-            MediaItemData.Builder(t.mediaId)
+        // The uid must be unique per row: the same track can sit in a queue twice, and
+        // SimpleBasePlayer rejects a playlist with duplicate uids.
+        val items = s.queue.mapIndexed { i, t ->
+            MediaItemData.Builder("$i:${t.mediaId}")
                 .setMediaItem(
                     MediaItem.Builder()
                         .setMediaId(t.mediaId)

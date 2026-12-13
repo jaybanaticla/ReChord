@@ -96,3 +96,20 @@
 -dontwarn org.conscrypt.**
 -dontwarn com.android.org.conscrypt.**
 -dontwarn io.github.muntashirakon.adb.**
+
+# ---- TIDAL ----
+# The official TIDAL SDK (auth, eventproducer, player) reaches for its own classes through
+# Dagger, Retrofit and Gson; keep it whole rather than guess which members it reflects on.
+-keep class com.tidal.sdk.** { *; }
+-dontwarn com.tidal.sdk.**
+# The TIDAL engine's private Media3 1.5 (see tidal-player-shaded). Its own consumer rules
+# name androidx.media3 and no longer match, so keep it whole too.
+-keep class com.music.bitchord.tidal.media3v15.** { *; }
+-dontwarn com.music.bitchord.tidal.media3v15.**
+# Retrofit + Gson models used by the TIDAL player's streaming API.
+-keep class com.google.gson.** { *; }
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
+-keep,allowobfuscation,allowshrinking interface retrofit2.Call
+-keep,allowobfuscation,allowshrinking class retrofit2.Response
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-dontwarn com.instacart.library.truetime.**
